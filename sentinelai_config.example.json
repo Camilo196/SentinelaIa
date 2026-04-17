@@ -1,0 +1,23 @@
+{
+  "empresa": "Mi Empresa",
+  "contacto": "Administrador",
+  "email_reportes": "",
+  "whatsapp": "",
+  "notificar_alto": true,
+  "notificar_critico": true,
+  "notificar_resumen": true,
+  "cooldown_minutos": 30,
+  "smtp_servidor": "smtp.gmail.com",
+  "smtp_puerto": 587,
+  "smtp_usuario": "",
+  "smtp_password": "",
+  "twilio_sid": "",
+  "twilio_token": "",
+  "twilio_from": "whatsapp:+14155238886",
+  "callmebot_apikey": "",
+  "usar_callmebot": false,
+  "reporte_dia": "lunes",
+  "reporte_hora": "08:00",
+  "_version": "1.0",
+  "_creado": "2026-04-17T00:00:00"
+}

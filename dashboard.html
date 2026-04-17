@@ -1,0 +1,2068 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sentinela - Defensa Administrada</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet"/>
+<style>
+/* ── Reset & Variables ─────────────────────────────────── */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:       #08111a;
+  --surface:  rgba(15, 27, 40, 0.88);
+  --surface2: rgba(20, 36, 54, 0.95);
+  --border:   rgba(104, 142, 177, 0.18);
+  --text:     #dce7f5;
+  --muted:    #7f93ad;
+  --dim:      #203448;
+
+  --red:      #ff5d73;
+  --orange:   #ffb14a;
+  --yellow:   #ffd86b;
+  --green:    #2dd4bf;
+  --blue:     #45a7ff;
+  --cyan:     #70d6ff;
+  --purple:   #87a7ff;
+
+  --red-dim:    rgba(255,93,115,0.10);
+  --orange-dim: rgba(255,177,74,0.10);
+  --yellow-dim: rgba(255,216,107,0.10);
+  --green-dim:  rgba(45,212,191,0.10);
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(112,214,255,0.16), transparent 28%),
+    radial-gradient(circle at top right, rgba(255,177,74,0.12), transparent 24%),
+    linear-gradient(180deg, #071019 0%, #08111a 48%, #061019 100%);
+  color: var(--text);
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow-x: hidden;
+}
+
+/* ── Noise texture overlay ───────────────────────────── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0; opacity: 0.4;
+}
+
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background:
+    linear-gradient(rgba(112,214,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(112,214,255,0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(180deg, rgba(0,0,0,0.45), transparent 90%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Header ──────────────────────────────────────────── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 32px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(8, 17, 26, 0.78);
+  position: sticky; top: 0; z-index: 50;
+  backdrop-filter: blur(18px);
+}
+
+.logo {
+  display: flex; align-items: center; gap: 12px;
+}
+.logo-icon {
+  width: 42px; height: 42px; border-radius: 14px;
+  background: linear-gradient(135deg, #70d6ff, #ffb14a);
+  display: grid; place-items: center; font-size: 18px;
+  color: #08111a;
+  box-shadow: 0 16px 40px rgba(112,214,255,0.24);
+}
+.logo-stack { display:flex; flex-direction:column; gap:2px; }
+.logo-text { font-size: 20px; font-weight: 800; letter-spacing: -0.6px; }
+.logo-text span { color: var(--orange); }
+.logo-sub { font-size: 11px; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
+
+.header-right { display: flex; align-items: center; gap: 20px; }
+
+.status-pill {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 12px; font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+  transition: all 0.3s;
+}
+.status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--muted); flex-shrink: 0;
+  transition: background 0.3s;
+}
+.status-dot.on  { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+.status-dot.err { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+.header-time {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px; color: var(--muted);
+}
+
+/* ── Main layout ─────────────────────────────────────── */
+main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  grid-template-rows: auto 1fr auto;
+  gap: 20px;
+  padding: 24px 32px;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  position: relative; z-index: 1;
+}
+
+/* ── KPI row ─────────────────────────────────────────── */
+.kpis {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+}
+
+.hero-panel {
+  grid-column: 1 / -1;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(112,214,255,0.22);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at right top, rgba(112,214,255,0.16), transparent 28%),
+    linear-gradient(135deg, rgba(18,31,47,0.96), rgba(12,24,38,0.96));
+  box-shadow: 0 28px 60px rgba(2, 8, 18, 0.32);
+  padding: 26px 28px;
+}
+
+.hero-panel::after {
+  content: '';
+  position: absolute;
+  inset: auto -40px -50px auto;
+  width: 180px;
+  height: 180px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255,177,74,0.18), transparent 65%);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 20px;
+  align-items: end;
+}
+
+.hero-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--cyan);
+  margin-bottom: 10px;
+}
+
+.hero-title {
+  font-size: 30px;
+  line-height: 1.08;
+  font-weight: 800;
+  max-width: 680px;
+  letter-spacing: -0.04em;
+}
+
+.hero-copy {
+  margin-top: 12px;
+  max-width: 620px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #9fb1c9;
+}
+
+.hero-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.hero-metric {
+  border: 1px solid rgba(112,214,255,0.14);
+  border-radius: 16px;
+  background: rgba(255,255,255,0.03);
+  padding: 14px 16px;
+}
+
+.hero-metric strong {
+  display: block;
+  font-size: 22px;
+  margin-bottom: 4px;
+  color: #fff;
+}
+
+.hero-metric span {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 18px 38px rgba(2, 8, 18, 0.24);
+  transition: transform 0.2s, border-color 0.2s;
+}
+.kpi:hover { transform: translateY(-2px); border-color: var(--dim); }
+.kpi::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: var(--accent-dim, transparent);
+  pointer-events: none;
+}
+.kpi.danger  { --accent-dim: var(--red-dim);    border-top: 2px solid var(--red); }
+.kpi.warning { --accent-dim: var(--orange-dim); border-top: 2px solid var(--orange); }
+.kpi.safe    { --accent-dim: var(--green-dim);  border-top: 2px solid var(--green); }
+.kpi.info    { border-top: 2px solid var(--cyan); }
+.kpi.score   { border-top: 2px solid var(--purple); }
+
+.kpi-val {
+  font-size: 32px; font-weight: 800; line-height: 1;
+  margin-bottom: 5px; font-variant-numeric: tabular-nums;
+  transition: color 0.3s;
+}
+.kpi.danger  .kpi-val { color: var(--red); }
+.kpi.warning .kpi-val { color: var(--orange); }
+.kpi.safe    .kpi-val { color: var(--green); }
+.kpi.info    .kpi-val { color: var(--cyan); }
+.kpi.score   .kpi-val { color: var(--purple); }
+.kpi-label { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; }
+
+.kpi-icon {
+  position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  font-size: 28px; opacity: 0.12;
+}
+
+/* ── Panel izquierdo: alertas ────────────────────────── */
+.panel-alertas {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(3, 9, 19, 0.28);
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+
+.panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-title {
+  font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1px;
+  color: var(--muted);
+}
+.panel-actions { display: flex; gap: 8px; }
+
+.btn-sm {
+  padding: 5px 12px; border-radius: 6px;
+  border: 1px solid var(--border); background: none;
+  color: var(--muted); font-size: 11px; cursor: pointer;
+  font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700;
+  transition: all 0.15s;
+}
+.btn-sm:hover { border-color: var(--dim); color: var(--text); }
+
+.alertas-list {
+  flex: 1; overflow-y: auto;
+  padding: 8px;
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: 480px;
+}
+.alertas-list::-webkit-scrollbar { width: 4px; }
+.alertas-list::-webkit-scrollbar-track { background: transparent; }
+.alertas-list::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 4px; }
+
+.alerta-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  animation: slideIn 0.3s ease;
+  transition: background 0.15s, border-color 0.15s;
+  position: relative;
+}
+.alerta-card:hover { background: var(--surface2); border-color: var(--border); }
+@keyframes slideIn { from{opacity:0;transform:translateX(-8px)} to{opacity:1;transform:none} }
+
+.alerta-card.critico { background: rgba(255,71,87,0.04); }
+.alerta-card.alto    { background: rgba(255,107,53,0.04); }
+.alerta-card.medio   { background: rgba(255,211,42,0.04); }
+.alerta-card.feedback-benigna { border-color: rgba(45,212,191,0.32); }
+.alerta-card.feedback-real { border-color: rgba(255,93,115,0.36); }
+
+.alerta-badge {
+  width: 36px; height: 36px; border-radius: 9px;
+  display: grid; place-items: center;
+  font-size: 16px; flex-shrink: 0;
+}
+.alerta-badge.critico { background: var(--red-dim); }
+.alerta-badge.alto    { background: var(--orange-dim); }
+.alerta-badge.medio   { background: var(--yellow-dim); }
+
+.alerta-info { min-width: 0; }
+.alerta-topline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+.alerta-tipo { font-size: 13px; font-weight: 700; line-height: 1.2; margin-bottom: 2px; }
+.alerta-card.critico .alerta-tipo { color: var(--red); }
+.alerta-card.alto    .alerta-tipo { color: var(--orange); }
+.alerta-card.medio   .alerta-tipo { color: var(--yellow); }
+.nivel-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+.nivel-pill.normal {
+  color: var(--green);
+  border-color: rgba(45,212,191,0.28);
+  background: rgba(45,212,191,0.1);
+}
+.nivel-pill.sospechoso {
+  color: var(--orange);
+  border-color: rgba(255,177,74,0.28);
+  background: rgba(255,177,74,0.1);
+}
+.nivel-pill.confirmado {
+  color: var(--red);
+  border-color: rgba(255,93,115,0.32);
+  background: rgba(255,93,115,0.1);
+}
+.alerta-legend {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.alerta-ip   {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.alerta-rec  { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+.alerta-traza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.traza-item {
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(104, 142, 177, 0.18);
+  background: rgba(255,255,255,0.03);
+  color: #a9b8cb;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.decision-tag {
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--text);
+  line-height: 1.5;
+}
+.alerta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.mini-btn {
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.02);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.mini-btn:hover {
+  color: var(--text);
+  border-color: var(--dim);
+}
+.mini-btn.benigna:hover {
+  border-color: rgba(45,212,191,0.4);
+  color: var(--green);
+}
+.mini-btn.real:hover {
+  border-color: rgba(255,93,115,0.4);
+  color: var(--red);
+}
+
+.alerta-right { text-align: right; flex-shrink: 0; }
+.alerta-score {
+  font-size: 14px; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.alerta-card.critico .alerta-score { color: var(--red); }
+.alerta-card.alto    .alerta-score { color: var(--orange); }
+.alerta-card.medio   .alerta-score { color: var(--yellow); }
+.alerta-hora {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: var(--muted); margin-top: 2px;
+}
+.alerta-hint { font-size: 10px; color: var(--dim); }
+
+.vacio-state {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 10px;
+  padding: 60px 20px; color: var(--muted);
+}
+.vacio-state .icon { font-size: 40px; opacity: 0.3; }
+.vacio-state p { font-size: 13px; text-align: center; line-height: 1.5; }
+
+/* ── Panel derecho ───────────────────────────────────── */
+.sidebar {
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+/* Mini chart de tipos */
+.chart-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 24px 50px rgba(3, 9, 19, 0.24);
+}
+
+.tipo-bars { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.tipo-row  { display: flex; align-items: center; gap: 10px; }
+.tipo-label { font-size: 11px; color: var(--muted); width: 130px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tipo-bar-wrap { flex: 1; background: var(--dim); border-radius: 3px; height: 5px; overflow: hidden; }
+.tipo-bar { height: 100%; border-radius: 3px; transition: width 0.5s ease; min-width: 2px; }
+.tipo-count { font-size: 11px; font-weight: 700; color: var(--text); width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Log */
+.log-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 50px rgba(3, 9, 19, 0.24);
+  overflow: hidden;
+  flex: 1;
+}
+.log-body {
+  padding: 10px 14px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  max-height: 200px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.log-body::-webkit-scrollbar { width: 3px; }
+.log-body::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 3px; }
+.log-row   { display: flex; gap: 10px; line-height: 1.5; }
+.log-ts    { color: var(--muted); flex-shrink: 0; }
+.log-ok    { color: var(--green); }
+.log-err   { color: var(--red); }
+.log-info  { color: var(--muted); }
+.log-warn  { color: var(--yellow); }
+
+.notif-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notif-status {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.notif-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.notif-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notif-field.full {
+  grid-column: 1 / -1;
+}
+
+.notif-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.notif-input, .notif-select {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.notif-input::placeholder {
+  color: #667089;
+}
+
+.notif-checks {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.notif-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.notif-check input {
+  accent-color: var(--cyan);
+}
+
+.notif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-accent {
+  border-color: rgba(30,144,255,0.4);
+  color: var(--cyan);
+}
+
+.btn-accent:hover {
+  border-color: var(--cyan);
+  color: #fff;
+  background: rgba(30,144,255,0.12);
+}
+
+.notif-help {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.notif-provider {
+  display: none;
+}
+
+.notif-provider.open {
+  display: grid;
+}
+
+.admin-toggle {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.admin-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-badge {
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid rgba(112,214,255,0.18);
+  color: var(--cyan);
+  background: rgba(112,214,255,0.08);
+}
+
+.admin-body {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid rgba(112,214,255,0.12);
+  background: rgba(255,255,255,0.025);
+  border-radius: 16px;
+}
+
+.admin-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+/* ── Modal ───────────────────────────────────────────── */
+.modal-bg {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(4px);
+  z-index: 200;
+  align-items: center; justify-content: center;
+}
+.modal-bg.open { display: flex; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  width: 500px; max-width: 92vw;
+  padding: 28px;
+  animation: modalIn 0.2s ease;
+  position: relative;
+}
+@keyframes modalIn { from{opacity:0;transform:scale(0.96)} to{opacity:1;transform:none} }
+
+.modal-close {
+  position: absolute; top: 18px; right: 18px;
+  background: none; border: none;
+  color: var(--muted); font-size: 20px; cursor: pointer;
+  width: 30px; height: 30px; border-radius: 6px;
+  display: grid; place-items: center;
+  transition: background 0.15s, color 0.15s;
+}
+.modal-close:hover { background: var(--dim); color: var(--text); }
+
+.modal-title { font-size: 14px; color: var(--muted); font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.8px; }
+.modal-ip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 26px; font-weight: 700; color: var(--cyan);
+  margin-bottom: 20px;
+}
+
+.modal-result {
+  border-radius: 12px; padding: 16px; margin-bottom: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+}
+.modal-result.loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.modal-result.danger  { border-color: rgba(255,71,87,0.3); background: var(--red-dim); }
+.modal-result.clean   { border-color: rgba(46,213,115,0.3); background: var(--green-dim); }
+
+.result-status { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+.modal-result.danger .result-status { color: var(--red); }
+.modal-result.clean  .result-status { color: var(--green); }
+
+.result-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+}
+.result-item { font-size: 12px; color: var(--muted); }
+.result-item span { color: var(--text); font-weight: 500; }
+
+.modal-links { display: flex; gap: 8px; }
+.ext-link {
+  flex: 1; padding: 9px 6px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: none; color: var(--muted);
+  font-size: 11px; font-weight: 600; cursor: pointer;
+  text-decoration: none;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  transition: all 0.15s;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+.ext-link:hover { border-color: var(--dim); color: var(--text); }
+
+/* ── Spinner ─────────────────────────────────────────── */
+.spin {
+  width: 16px; height: 16px;
+  border: 2px solid var(--dim); border-top-color: var(--cyan);
+  border-radius: 50%; animation: spinning 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spinning { to { transform: rotate(360deg); } }
+
+/* ── Tabs ────────────────────────────────────────────── */
+.tabs { display:flex; gap:3px; flex-wrap:wrap; }
+.tab {
+  padding:5px 11px; border-radius:7px 7px 0 0;
+  border:1px solid transparent; background:none;
+  color:var(--muted); font-size:10px; font-weight:700;
+  cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif;
+  letter-spacing:0.4px; text-transform:uppercase;
+  transition:all 0.15s; border-bottom:none;
+}
+.tab:hover { color:var(--text); }
+.tab.active {
+  background:var(--surface); border-color:var(--border);
+  color:var(--text); border-bottom-color:var(--surface);
+  margin-bottom:-1px; position:relative; z-index:2;
+}
+.tab-badge {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:15px; height:15px; border-radius:8px;
+  background:var(--dim); color:var(--muted);
+  font-size:10px; margin-left:4px; padding:0 4px;
+  transition:all 0.2s;
+}
+.tab.active .tab-badge { background:var(--red); color:#fff; }
+.capa-badge {
+  font-size:9px; font-weight:700; padding:2px 5px; border-radius:4px;
+  letter-spacing:0.5px; flex-shrink:0;
+}
+.capa-1 { background:rgba(30,144,255,0.15); color:#1e90ff; }
+.sev-CRITICA,.sev-CRÍTICA { color:var(--red); }
+.sev-ALTA    { color:var(--orange); }
+.sev-MEDIA   { color:var(--yellow); }
+.sev-BAJA    { color:var(--green); }
+.ia-accion {
+  font-size:11px; padding:5px 8px; border-radius:6px;
+  background:var(--surface2); border:1px solid var(--border);
+  line-height:1.4;
+}
+.ia-accion .urg-inmediata { color:var(--red); font-weight:700; }
+.ia-accion .urg-minutos   { color:var(--orange); font-weight:700; }
+.ia-accion .urg-horas     { color:var(--yellow); font-weight:700; }
+.ia-ioc {
+  font-family:'JetBrains Mono',monospace; font-size:10px;
+  padding:2px 7px; border-radius:4px;
+  background:rgba(255,71,87,0.1); color:var(--red);
+  border:1px solid rgba(255,71,87,0.2);
+}
+@keyframes iaThink {
+  0%,100%{opacity:1} 50%{opacity:0.4}
+}
+.ia-thinking { animation:iaThink 1.2s infinite; }
+
+/* ── Respuesta automática ─────────────────────────── */
+.resp-panel {
+  border-radius:10px; padding:12px 14px; margin-top:8px;
+  border:1px solid var(--border); animation:slideIn 0.3s ease;
+}
+.resp-panel.modo2 { border-color:rgba(255,167,38,0.5); background:rgba(255,107,53,0.07); }
+.resp-panel.modo3 { border-color:rgba(255,71,87,0.5);  background:rgba(255,71,87,0.07); }
+.resp-panel.exito { border-color:rgba(46,213,115,0.4); background:rgba(46,213,115,0.07); }
+.resp-titulo { font-size:12px; font-weight:700; margin-bottom:6px; }
+.resp-panel.modo2 .resp-titulo { color:var(--orange); }
+.resp-panel.modo3 .resp-titulo { color:var(--red); }
+.resp-panel.exito .resp-titulo { color:var(--green); }
+.resp-detalle { font-size:11px; color:var(--muted); line-height:1.5; margin-bottom:8px; }
+.resp-accion-item { font-size:11px; padding:3px 7px; border-radius:4px; margin-bottom:3px; background:var(--dim); color:var(--text); }
+.resp-accion-item.ok  { background:rgba(46,213,115,0.15); color:var(--green); }
+.resp-accion-item.err { background:rgba(255,71,87,0.15);  color:var(--red); }
+.resp-btns { display:flex; gap:6px; margin-top:8px; }
+.resp-btn { flex:1; padding:7px; border-radius:6px; border:none; font-size:11px; font-weight:700; cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif; transition:opacity 0.15s; }
+.resp-btn:hover { opacity:0.8; }
+.resp-btn.confirmar   { background:var(--red);    color:#fff; }
+.resp-btn.rechazar    { background:var(--dim);    color:var(--muted); border:1px solid var(--border); }
+.resp-btn.desbloquear { background:var(--surface2); color:var(--muted); border:1px solid var(--border); font-size:10px; }
+.timer-bar { height:3px; border-radius:2px; background:var(--orange); margin-bottom:8px; }
+.capa-2 { background:rgba(163,155,254,0.15); color:#a29bfe; }
+.capa-3 { background:rgba(255,211,42,0.15); color:#ffd32a; }
+.capa-4 { background:rgba(46,213,115,0.15); color:#2ed573; }
+.capa-5 { background:rgba(255,107,53,0.15); color:#ff6b35; }
+.capa-7 { background:rgba(229,57,53,0.15);  color:#ff4757; }
+.capa-8 { background:rgba(83,82,237,0.15);  color:#5352ed; }
+.sev-CRITICA,.sev-CRITICA { color:var(--red); }
+.sev-ALTA    { color:var(--orange); }
+.sev-MEDIA   { color:var(--yellow); }
+.sev-BAJA    { color:var(--green); }
+.ia-accion {
+  font-size:11px; padding:5px 8px; border-radius:6px;
+  background:var(--surface2); border:1px solid var(--border);
+  line-height:1.4;
+}
+.urg-inmediata { color:var(--red); font-weight:700; }
+.urg-minutos   { color:var(--orange); font-weight:700; }
+.urg-horas     { color:var(--yellow); font-weight:700; }
+.ia-ioc {
+  font-family:'JetBrains Mono',monospace; font-size:10px;
+  padding:2px 7px; border-radius:4px;
+  background:rgba(255,71,87,0.1); color:var(--red);
+  border:1px solid rgba(255,71,87,0.2);
+}
+@keyframes iaThink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.ia-thinking { animation:iaThink 1.2s infinite; }
+
+/* ── Respuesta automática ─────────────────────────── */
+.resp-panel {
+  border-radius:10px; padding:12px 14px; margin-top:8px;
+  border:1px solid var(--border); animation:slideIn 0.3s ease;
+}
+.resp-panel.modo2 { border-color:rgba(255,167,38,0.5); background:rgba(255,107,53,0.07); }
+.resp-panel.modo3 { border-color:rgba(255,71,87,0.5);  background:rgba(255,71,87,0.07); }
+.resp-panel.exito { border-color:rgba(46,213,115,0.4); background:rgba(46,213,115,0.07); }
+.resp-titulo { font-size:12px; font-weight:700; margin-bottom:6px; }
+.resp-panel.modo2 .resp-titulo { color:var(--orange); }
+.resp-panel.modo3 .resp-titulo { color:var(--red); }
+.resp-panel.exito .resp-titulo { color:var(--green); }
+.resp-detalle { font-size:11px; color:var(--muted); line-height:1.5; margin-bottom:8px; }
+.resp-accion-item { font-size:11px; padding:3px 7px; border-radius:4px; margin-bottom:3px; background:var(--dim); color:var(--text); }
+.resp-accion-item.ok  { background:rgba(46,213,115,0.15); color:var(--green); }
+.resp-accion-item.err { background:rgba(255,71,87,0.15);  color:var(--red); }
+.resp-btns { display:flex; gap:6px; margin-top:8px; }
+.resp-btn { flex:1; padding:7px; border-radius:6px; border:none; font-size:11px; font-weight:700; cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif; transition:opacity 0.15s; }
+.resp-btn:hover { opacity:0.8; }
+.resp-btn.confirmar   { background:var(--red);    color:#fff; }
+.resp-btn.rechazar    { background:var(--dim);    color:var(--muted); border:1px solid var(--border); }
+.resp-btn.desbloquear { background:var(--surface2); color:var(--muted); border:1px solid var(--border); font-size:10px; }
+.timer-bar { height:3px; border-radius:2px; background:var(--orange); margin-bottom:8px; }
+
+/* Respuesta automática */
+.resp-panel {
+  border-radius:12px; padding:14px 16px; margin-top:10px;
+  border:1px solid var(--border); background:var(--surface2);
+  animation:slideIn 0.3s ease;
+}
+.resp-panel.modo2 { border-color:rgba(255,167,38,0.4); background:rgba(255,107,53,0.06); }
+.resp-panel.modo3 { border-color:rgba(255,71,87,0.4);  background:rgba(255,71,87,0.06); }
+.resp-panel.exito { border-color:rgba(46,213,115,0.4); background:rgba(46,213,115,0.06); }
+.resp-titulo { font-size:13px; font-weight:700; margin-bottom:8px; }
+.resp-panel.modo2 .resp-titulo { color:var(--orange); }
+.resp-panel.modo3 .resp-titulo { color:var(--red); }
+.resp-panel.exito .resp-titulo { color:var(--green); }
+.resp-detalle { font-size:11px; color:var(--muted); line-height:1.6; margin-bottom:10px; }
+.resp-acciones-list { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
+.resp-accion-item {
+  font-size:11px; padding:4px 8px; border-radius:5px;
+  background:var(--dim); color:var(--text);
+}
+.resp-accion-item.ok  { background:rgba(46,213,115,0.15); color:var(--green); }
+.resp-accion-item.err { background:rgba(255,71,87,0.15);  color:var(--red); }
+.resp-btns { display:flex; gap:8px; }
+.resp-btn {
+  flex:1; padding:8px; border-radius:7px; border:none;
+  font-size:12px; font-weight:700; cursor:pointer;
+  font-family:'Plus Jakarta Sans',sans-serif; transition:opacity 0.15s;
+}
+.resp-btn:hover { opacity:0.8; }
+.resp-btn.confirmar { background:var(--red);    color:#fff; }
+.resp-btn.rechazar  { background:var(--dim);    color:var(--muted); }
+.resp-btn.desbloquear { background:var(--surface2); color:var(--muted); border:1px solid var(--border); }
+.timer-bar {
+  height:3px; border-radius:2px; background:var(--orange);
+  transition:width linear; margin-bottom:10px;
+}
+
+/* ── Responsive ──────────────────────────────────────── */
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(3,1fr); }
+  .hero-grid { grid-template-columns: 1fr; }
+  .hero-metrics { grid-template-columns: 1fr; }
+  .hero-title { font-size: 24px; }
+  .sidebar { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── Header ───────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡</div>
+    <div class="logo-stack">
+      <div class="logo-text">Senti<span>nela</span></div>
+      <div class="logo-sub">Plataforma de defensa administrada</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-pill">
+      <div class="status-dot" id="dot"></div>
+      <span id="estado">Conectando...</span>
+    </div>
+    <div class="header-time" id="reloj">--:--:--</div>
+  </div>
+</header>
+
+<!-- ── Main ─────────────────────────────────────────────── -->
+<main>
+
+  <!-- KPIs -->
+  <div class="kpis">
+    <div class="kpi danger">
+      <div class="kpi-val" id="k-amenazas">0</div>
+      <div class="kpi-label">Amenazas</div>
+      <div class="kpi-icon">🚨</div>
+    </div>
+    <div class="kpi warning">
+      <div class="kpi-val" id="k-criticos">0</div>
+      <div class="kpi-label">Críticos</div>
+      <div class="kpi-icon">🔴</div>
+    </div>
+    <div class="kpi safe">
+      <div class="kpi-val" id="k-normales">0</div>
+      <div class="kpi-label">Normales</div>
+      <div class="kpi-icon">✅</div>
+    </div>
+    <div class="kpi info">
+      <div class="kpi-val" id="k-tasa">0%</div>
+      <div class="kpi-label">Tasa detección</div>
+      <div class="kpi-icon">📊</div>
+    </div>
+    <div class="kpi score">
+      <div class="kpi-val" id="k-score">—</div>
+      <div class="kpi-label">Score máx.</div>
+      <div class="kpi-icon">⚡</div>
+    </div>
+  </div>
+
+  <section class="hero-panel">
+    <div class="hero-grid">
+      <div>
+        <div class="hero-kicker">Sentinela para empresas</div>
+        <div class="hero-title">Detección validada, respuesta controlada y avisos que solo salen cuando el ataque ya merece atención real.</div>
+        <div class="hero-copy">
+          Sentinela está pensado para venderse como defensa administrada B2B: menos ruido, más contexto y acciones defensivas bajo control antes de tocar la operación del cliente.
+        </div>
+      </div>
+      <div class="hero-metrics">
+        <div class="hero-metric">
+          <strong>1</strong>
+          <span>Canal comercial</span>
+        </div>
+        <div class="hero-metric">
+          <strong>8</strong>
+          <span>Capas activas</span>
+        </div>
+        <div class="hero-metric">
+          <strong>24/7</strong>
+          <span>Monitoreo continuo</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Panel alertas con tabs -->
+  <div class="panel-alertas">
+    <div class="panel-header" style="flex-direction:column;align-items:flex-start;gap:10px">
+      <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+        <div class="panel-title">Alertas en tiempo real</div>
+        <button class="btn-sm" onclick="limpiar()">Limpiar</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" onclick="cambiarTab('all',this)">Todas<span class="tab-badge" id="badge-all">0</span></button>
+        <button class="tab" onclick="cambiarTab('1',this)">Red<span class="tab-badge" id="badge-1">0</span></button>
+        <button class="tab" onclick="cambiarTab('2',this)">Procesos<span class="tab-badge" id="badge-2">0</span></button>
+        <button class="tab" onclick="cambiarTab('3',this)">Archivos<span class="tab-badge" id="badge-3">0</span></button>
+        <button class="tab" onclick="cambiarTab('4',this)">Logs<span class="tab-badge" id="badge-4">0</span></button>
+        <button class="tab" onclick="cambiarTab('5',this)">Puertos<span class="tab-badge" id="badge-5">0</span></button>
+        <button class="tab" onclick="cambiarTab('7',this)">Threat Intel<span class="tab-badge" id="badge-7">0</span></button>
+        <button class="tab" onclick="cambiarTab('8',this)">WAF/Bots<span class="tab-badge" id="badge-8">0</span></button>
+      </div>
+      <div class="alerta-legend">
+        <span class="nivel-pill normal">Normal</span>
+        <span class="nivel-pill sospechoso">Sospechoso</span>
+        <span class="nivel-pill confirmado">Ataque confirmado</span>
+      </div>
+    </div>
+    <div class="alertas-list" id="alertas">
+      <div class="vacio-state" id="vacio">
+        <div class="icon">🔍</div>
+        <p>Sin alertas aún<br/>5 capas de seguridad activas</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+
+    <!-- Panel IA — análisis de correlación -->
+    <div class="chart-panel" id="panel-ia" style="border-top:2px solid var(--purple)">
+      <div class="panel-header" style="margin-bottom:10px">
+        <div class="panel-title" style="color:var(--purple)">🤖 IA — Correlación</div>
+        <button class="btn-sm" onclick="solicitarAnalisis()" id="btn-analisis">Analizar</button>
+      </div>
+      <div id="ia-estado" style="font-size:11px;color:var(--muted)">
+        Esperando alertas suficientes...
+      </div>
+      <div id="ia-resultado" style="display:none;margin-top:8px">
+        <div id="ia-severidad" style="font-size:13px;font-weight:700;margin-bottom:6px"></div>
+        <div id="ia-titulo" style="font-size:12px;color:var(--text);margin-bottom:8px;line-height:1.4"></div>
+        <div id="ia-analisis" style="font-size:11px;color:var(--muted);line-height:1.6;margin-bottom:10px"></div>
+        <div id="ia-acciones" style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px"></div>
+        <div id="ia-iocs" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+      </div>
+      <div id="respuesta-container"></div>
+    </div>
+
+    <div class="chart-panel" style="border-top:2px solid var(--cyan)">
+      <div class="panel-header" style="margin-bottom:10px">
+        <div class="panel-title" style="color:var(--cyan)">Clientes y avisos</div>
+        <button class="btn-sm" onclick="pedirConfigNotificaciones()">Recargar</button>
+      </div>
+      <div class="notif-panel">
+        <div class="notif-status" id="notif-status">
+          Sentinela envia las alertas desde sus propios canales. Aqui solo defines a que empresa y a que destinos debe avisar.
+        </div>
+
+        <div class="notif-grid">
+          <label class="notif-field">
+            <span class="notif-label">Empresa</span>
+            <input class="notif-input" id="cfg-empresa" placeholder="Nombre de la empresa"/>
+          </label>
+          <label class="notif-field">
+            <span class="notif-label">Contacto</span>
+            <input class="notif-input" id="cfg-contacto" placeholder="Responsable o administrador"/>
+          </label>
+          <label class="notif-field">
+            <span class="notif-label">Correo cliente</span>
+            <input class="notif-input" id="cfg-email-reportes" placeholder="seguridad@cliente.com"/>
+          </label>
+          <label class="notif-field">
+            <span class="notif-label">WhatsApp cliente</span>
+            <input class="notif-input" id="cfg-whatsapp" placeholder="+573001234567"/>
+          </label>
+          <label class="notif-field">
+            <span class="notif-label">Cooldown (min)</span>
+            <input class="notif-input" id="cfg-cooldown" type="number" min="1" max="1440" placeholder="30"/>
+          </label>
+          <div class="notif-field">
+            <span class="notif-label">Canales Sentinela</span>
+            <div class="notif-help" id="notif-operador">
+              Cargando estado interno de Gmail y WhatsApp...
+            </div>
+          </div>
+        </div>
+
+        <div class="notif-checks">
+          <label class="notif-check"><input id="cfg-notificar-alto" type="checkbox"/> Avisar en alertas altas</label>
+          <label class="notif-check"><input id="cfg-notificar-critico" type="checkbox"/> Avisar en alertas criticas</label>
+          <label class="notif-check"><input id="cfg-notificar-resumen" type="checkbox"/> Enviar resumen por WhatsApp</label>
+        </div>
+
+        <div class="notif-actions">
+          <button class="btn-sm btn-accent" onclick="guardarConfigNotificaciones()">Guardar destino cliente</button>
+          <button class="btn-sm" onclick="probarNotificacion('email')">Probar correo</button>
+          <button class="btn-sm" onclick="probarNotificacion('whatsapp')">Probar WhatsApp</button>
+          <button class="btn-sm" onclick="probarNotificacion('todos')">Probar ambos</button>
+          <button class="btn-sm" onclick="desbloquearTodo()">Desbloquear session</button>
+        </div>
+
+        <div class="notif-help">
+          Credenciales internas: también puedes guardarlas desde este panel privado. Si dejas las claves sensibles vacías, Sentinela conserva las que ya tenía.
+        </div>
+
+        <details class="admin-toggle">
+          <summary class="admin-summary">
+            <span>Panel interno de Sentinela</span>
+            <span class="admin-badge">Privado</span>
+          </summary>
+          <div class="admin-body">
+            <div class="admin-title">Canales del operador</div>
+            <div class="notif-grid">
+              <label class="notif-field">
+                <span class="notif-label">Marca</span>
+                <input class="notif-input" id="op-marca" placeholder="Sentinela"/>
+              </label>
+              <label class="notif-field">
+                <span class="notif-label">Nombre remitente</span>
+                <input class="notif-input" id="op-email-remitente" placeholder="Sentinela"/>
+              </label>
+              <label class="notif-field">
+                <span class="notif-label">SMTP servidor</span>
+                <input class="notif-input" id="op-smtp-servidor" placeholder="smtp.gmail.com"/>
+              </label>
+              <label class="notif-field">
+                <span class="notif-label">SMTP puerto</span>
+                <input class="notif-input" id="op-smtp-puerto" type="number" min="1" max="65535" placeholder="587"/>
+              </label>
+              <label class="notif-field full">
+                <span class="notif-label">SMTP usuario</span>
+                <input class="notif-input" id="op-smtp-usuario" placeholder="tu_correo@gmail.com"/>
+              </label>
+              <label class="notif-field full">
+                <span class="notif-label">App Password Gmail</span>
+                <input class="notif-input" id="op-smtp-password" type="password" placeholder="Se conserva si lo dejas vacio"/>
+              </label>
+              <label class="notif-field">
+                <span class="notif-label">Proveedor WhatsApp</span>
+                <select class="notif-select" id="op-wa-provider">
+                  <option value="twilio">Twilio</option>
+                </select>
+              </label>
+              <label class="notif-field">
+                <span class="notif-label">Twilio SID</span>
+                <input class="notif-input" id="op-twilio-sid" placeholder="AC..."/>
+              </label>
+              <label class="notif-field">
+                <span class="notif-label">Twilio From</span>
+                <input class="notif-input" id="op-twilio-from" placeholder="whatsapp:+14155238886"/>
+              </label>
+              <label class="notif-field full">
+                <span class="notif-label">Twilio Token</span>
+                <input class="notif-input" id="op-twilio-token" type="password" placeholder="Se conserva si lo dejas vacio"/>
+              </label>
+            </div>
+            <div class="notif-actions" style="margin-top:12px">
+              <button class="btn-sm btn-accent" onclick="guardarConfigOperador()">Guardar canales Sentinela</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- Breakdown por tipo -->
+    <div class="chart-panel">
+      <div class="panel-title">Tipos de ataque</div>
+      <div class="tipo-bars" id="tipo-bars">
+        <div style="font-size:11px;color:var(--muted);margin-top:8px;">Sin datos aún...</div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="log-panel">
+      <div class="panel-header">
+        <div class="panel-title">Log del sistema</div>
+      </div>
+      <div class="log-body" id="log"></div>
+    </div>
+
+  </div>
+
+</main>
+
+<!-- ── Modal verificación IP ────────────────────────────── -->
+<div class="modal-bg" id="modal-bg" onclick="onModalBgClick(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="cerrarModal()">✕</button>
+    <div class="modal-title">Verificación de IP</div>
+    <div class="modal-ip" id="modal-ip">—</div>
+    <div class="modal-result loading" id="modal-result">
+      <div class="spin"></div> Consultando reputación...
+    </div>
+    <div class="modal-links" id="modal-links"></div>
+  </div>
+</div>
+
+<script>
+// ─── Estado ──────────────────────────────────────────────
+const state = {
+  amenazas: 0, criticos: 0, normales: 0,
+  scoreMax: null,
+  tipos: {},       // { tipo: count }
+  totalAlertas: 0,
+  ocultas: 0,
+};
+let configCache = null;
+const alertasMap = new Map();
+let alertaSeq = 0;
+let conexionActiva = false;
+const conexionLogTs = { open: 0, close: 0, error: 0 };
+
+// Íconos por tipo de ataque
+const ICONOS = {
+  'DDoS':                   '💥',
+  'Fuerza bruta':           '🔨',
+  'Escaneo de puertos':     '🔭',
+  'Exfiltración de datos':  '📤',
+  'Anomalía de protocolo':  '⚠️',
+  'Posible MitM':           '🕵️',
+  'Comportamiento anómalo': '❓',
+  'Botnet/C2':              '🦠',
+  'Ataque activo':          '🔴',
+  'Fuerza bruta SSH':       '🔑',
+  'WAF — SQL Injection':    '💉',
+  'WAF — XSS':              '🕷',
+  'WAF — Command Injection':'💣',
+  'WAF — Path Traversal / LFI': '📁',
+  'WAF — SSRF':             '🔗',
+  'WAF — Escáner web':      '🔍',
+  'Bot — Rate limit excedido': '🤖',
+  'Bot — Herramienta automatizada': '🤖',
+  'Bot — Sin User-Agent':   '🤖',
+};
+
+const COLORES_TIPO = ['#ff4757','#ff6b35','#ffd32a','#5352ed','#2ed573','#1e90ff','#a29bfe'];
+
+// ─── Reloj ────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('reloj').textContent =
+    new Date().toLocaleTimeString('es-CO', {hour12:false});
+}, 1000);
+
+// ─── WebSocket ────────────────────────────────────────────
+let ws = null, retryTimer = null;
+
+function logCambioConexion(tipo, mensaje, clase, enfriarMs = 15000) {
+  const ahora = Date.now();
+  if (ahora - (conexionLogTs[tipo] || 0) < enfriarMs) return;
+  conexionLogTs[tipo] = ahora;
+  log(mensaje, clase);
+}
+
+function conectar() {
+  ws = new WebSocket('ws://localhost:8765');
+
+  ws.onopen = () => {
+    document.getElementById('dot').className = 'status-dot on';
+    document.getElementById('estado').textContent = 'Conectado — Sentinela activo';
+    log('Conexión establecida con el motor Sentinela', 'ok');
+    document.getElementById('estado').textContent = 'Proteccion en linea';
+    if (!conexionActiva) {
+      logCambioConexion('open', 'Panel sincronizado con Sentinela', 'ok', 8000);
+    }
+    conexionActiva = true;
+    pedirConfigNotificaciones();
+    clearInterval(retryTimer); retryTimer = null;
+  };
+
+  ws.onmessage = ({ data }) => {
+    const msg = JSON.parse(data);
+    if (msg.tipo_msg === 'alerta') {
+      agregarAlerta(msg);
+    } else if (msg.tipo_msg === 'normal') {
+      state.normales = msg.stats.normales;
+      actualizarKPIs();
+    } else if (msg.tipo_msg === 'estado') {
+      log(msg.msg, 'info');
+    } else if (msg.tipo_msg === 'analisis_ia') {
+      mostrarAnalisisIA(msg);
+    } else if (msg.tipo_msg === 'threat_intel_update') {
+      log('Threat Intel actualizado: ' + msg.total_ips.toLocaleString() + ' IPs maliciosas', 'ok');
+      document.getElementById('ia-estado').textContent =
+        'Threat Intel: ' + msg.total_ips.toLocaleString() + ' IPs · ' + msg.timestamp;
+      document.getElementById('ia-estado').style.display = 'block';
+    } else if (msg.tipo_msg === 'accion_propuesta') {
+      mostrarPropuesta(msg);
+    } else if (msg.tipo_msg === 'respuesta_ejecutada') {
+      mostrarRespuestaEjecutada(msg);
+    } else if (msg.tipo_msg === 'accion_rechazada') {
+      limpiarPropuesta(msg.accion_id);
+    } else if (msg.tipo_msg === 'accion_expirada') {
+      limpiarPropuesta(msg.accion_id);
+      log('Propuesta expirada sin ejecutar: ' + msg.accion_id, 'info');
+    } else if (msg.tipo_msg === 'desbloqueo_masivo') {
+      log(`Desbloqueo masivo: ${msg.exitos}/${msg.total} IPs liberadas`, 'ok');
+      actualizarEstadoNotif(`Desbloqueo masivo completado: ${msg.exitos}/${msg.total} IPs`);
+    } else if (msg.tipo_msg === 'config_actual') {
+      aplicarConfigNotificaciones(msg.config, msg.operador);
+    } else if (msg.tipo_msg === 'config_guardada') {
+      aplicarConfigNotificaciones(msg.config, msg.operador);
+      const resumen = msg.resumen || {};
+      actualizarEstadoNotif(
+        `Configuración guardada. Gmail: ${resumen.email ? 'listo' : 'incompleto'} · WhatsApp: ${resumen.whatsapp ? 'listo' : 'incompleto'}`
+      );
+      log('Configuración de notificaciones actualizada', 'ok');
+    } else if (msg.tipo_msg === 'config_operador_guardada') {
+      aplicarConfigOperador(msg.operador);
+      actualizarEstadoNotif('Configuración interna de Sentinela actualizada.');
+      log('Canales internos de Sentinela actualizados', 'ok');
+    } else if (msg.tipo_msg === 'prueba_notificacion') {
+      manejarResultadoPrueba(msg.resultado, msg.timestamp);
+    } else if (msg.tipo_msg === 'feedback_alerta_guardado') {
+      aplicarFeedbackVisualPorFingerprint(msg.fingerprint, msg.decision);
+      actualizarEstadoNotif(`Feedback guardado: ${msg.decision} @ ${msg.timestamp || '--:--:--'}`);
+      log(`Feedback aplicado a la alerta: ${msg.decision}`, 'ok');
+    }
+  };
+
+  ws.onclose = () => {
+    document.getElementById('dot').className = 'status-dot err';
+    document.getElementById('estado').textContent = 'Desconectado — reintentando...';
+    log('Conexión perdida — reintentando en 3s', 'err');
+    document.getElementById('estado').textContent = 'Sincronizando panel...';
+    if (conexionActiva) {
+      logCambioConexion('close', 'El panel perdio la sesion momentaneamente. Reintentando sincronizacion.', 'warn');
+    }
+    conexionActiva = false;
+    if (!retryTimer) retryTimer = setInterval(conectar, 3000);
+  };
+
+  ws.onerror = () => {
+    document.getElementById('dot').className = 'status-dot err';
+    document.getElementById('estado').textContent = 'Error — ¿está corriendo servidor.py?';
+    log('Error de conexión — ejecuta: python servidor.py', 'err');
+  };
+}
+
+// ─── Estado de tabs ───────────────────────────────────────
+let tabActual = 'all';
+const contadoresCapa = {1:0,2:0,3:0,4:0,5:0,7:0,8:0};
+
+function cambiarTab(id, btn) {
+  tabActual = id;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  const lista = document.getElementById('alertas');
+  Array.from(lista.children).forEach(card => {
+    if (id === 'all') {
+      card.style.display = '';
+    } else {
+      card.style.display = (card.dataset.capa === id) ? '' : 'none';
+    }
+  });
+}
+
+// ─── Agregar alerta ───────────────────────────────────────
+function escapeHtml(valor) {
+  return String(valor ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function nivelDesdeAlerta(a) {
+  if (a.feedback_decision === 'benigna') {
+    return { texto: 'Normal', clase: 'normal' };
+  }
+  if (a.feedback_decision === 'ataque_real') {
+    return { texto: 'Ataque confirmado', clase: 'confirmado' };
+  }
+  return {
+    texto: a.nivel_visible || (a.clase === 'critico' ? 'Ataque confirmado' : 'Sospechoso'),
+    clase: a.nivel_visible_clase || (a.clase === 'critico' ? 'confirmado' : 'sospechoso'),
+  };
+}
+
+function motivosAlerta(a) {
+  const motivos = Array.isArray(a.motivos) && a.motivos.length
+    ? a.motivos
+    : [a.detalle || a.recomendacion || 'Evento registrado sin detalle adicional'];
+  return motivos.slice(0, 3).map(motivo =>
+    `<span class="traza-item">${escapeHtml(motivo)}</span>`
+  ).join('');
+}
+
+function resumenAlerta(a) {
+  return {
+    fingerprint: a.fingerprint,
+    capa: a.capa,
+    tipo: a.tipo,
+    ip: a.ip,
+    proceso: a.proceso,
+    exe: a.exe,
+    puerto: a.puerto,
+    servicio: a.servicio,
+  };
+}
+
+function alertaVisibleCliente(a) {
+  const nivel = nivelDesdeAlerta(a);
+  const tipo = String(a.tipo || '').toLowerCase();
+  const origen = String(a.origen || '').toLowerCase();
+  const score = Number(a.score || 0);
+
+  if (nivel.clase === 'normal') return false;
+
+  if (
+    a.capa === 4 &&
+    origen.includes('sistema') &&
+    (
+      tipo.includes('credenciales') ||
+      tipo.includes('membres') ||
+      tipo.includes('ntlm') ||
+      tipo.includes('grupos locales')
+    ) &&
+    nivel.clase !== 'confirmado'
+  ) {
+    return false;
+  }
+
+  if (score > 0 && score < 45 && nivel.clase !== 'confirmado') {
+    return false;
+  }
+
+  return true;
+}
+
+function aplicarFeedbackVisual(card, decision) {
+  if (!card) return;
+  card.classList.remove('feedback-benigna', 'feedback-real');
+  card.classList.add(decision === 'benigna' ? 'feedback-benigna' : 'feedback-real');
+
+  const pill = card.querySelector('.nivel-pill');
+  if (pill) {
+    pill.className = `nivel-pill ${decision === 'benigna' ? 'normal' : 'confirmado'}`;
+    pill.textContent = decision === 'benigna' ? 'Normal' : 'Ataque confirmado';
+  }
+
+  const decisionTag = card.querySelector('.decision-tag');
+  if (decisionTag) {
+    decisionTag.textContent = decision === 'benigna'
+      ? 'Patron marcado como esperado. Sentinela reducira este ruido en alertas futuras.'
+      : 'Patron confirmado por operador. Sentinela lo priorizara como riesgo real.';
+  }
+}
+
+function aplicarFeedbackVisualPorFingerprint(fingerprint, decision) {
+  document.querySelectorAll('.alerta-card').forEach(card => {
+    if (card.dataset.fingerprint === fingerprint) {
+      aplicarFeedbackVisual(card, decision);
+    }
+  });
+}
+
+function enviarFeedbackAlerta(alertaId, decision, event) {
+  event?.stopPropagation();
+  if (!(ws && ws.readyState === 1)) {
+    actualizarEstadoNotif('No hay conexion con el servidor para guardar feedback.');
+    return;
+  }
+  const alerta = alertasMap.get(alertaId);
+  if (!alerta) return;
+  const card = document.querySelector(`.alerta-card[data-alerta-id="${alertaId}"]`);
+  aplicarFeedbackVisual(card, decision);
+  ws.send(JSON.stringify({
+    cmd: 'feedback_alerta',
+    decision,
+    alerta,
+  }));
+}
+
+function agregarAlerta(a) {
+  if (!alertaVisibleCliente(a)) {
+    state.ocultas++;
+    return;
+  }
+
+  document.getElementById('vacio')?.remove();
+
+  state.amenazas += 1;
+  state.totalAlertas += 1;
+  state.normales = a.stats?.normales ?? state.normales;
+  const nivel = nivelDesdeAlerta(a);
+  if (nivel.clase === 'confirmado') state.criticos++;
+  if (a.score && (state.scoreMax === null || a.score > state.scoreMax)) {
+    state.scoreMax = a.score;
+  }
+  const tipo = a.tipo || 'Comportamiento anómalo';
+  state.tipos[tipo] = (state.tipos[tipo] || 0) + 1;
+
+  const capa = a.capa || 1;
+  contadoresCapa[capa] = (contadoresCapa[capa] || 0) + 1;
+  const totalAlertas = Object.values(contadoresCapa).reduce((s,v)=>s+v,0);
+  document.getElementById('badge-all').textContent = totalAlertas;
+  document.getElementById('badge-'+capa).textContent = contadoresCapa[capa];
+
+  actualizarKPIs();
+  actualizarTipos();
+
+  const icono = ICONOS[tipo] || '❓';
+  const NOMBRES_CAPA = {1:'Red externa',2:'Equipos',3:'Cambios',4:'Identidad',5:'Exposicion',7:'Intel global',8:'Web y bots'};
+  const alertaId = `alerta-${++alertaSeq}`;
+  const ipObjetivo = a.ip || a.origen || a.proceso || '—';
+  alertasMap.set(alertaId, resumenAlerta(a));
+  const card = document.createElement('div');
+  card.className = `alerta-card ${a.clase || 'alto'}`;
+  card.dataset.alertaId = alertaId;
+  card.dataset.fingerprint = a.fingerprint || '';
+  card.dataset.ip   = ipObjetivo;
+  card.dataset.capa = String(capa);
+  // Hide if not matching current tab
+  if (tabActual !== 'all' && tabActual !== String(capa)) card.style.display = 'none';
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ipObjetivo)) {
+    card.onclick = () => verificarIP(ipObjetivo, tipo, a.nivel);
+  }
+  card.innerHTML = `
+    <div class="alerta-badge ${a.clase || 'alto'}">${icono}</div>
+    <div class="alerta-info">
+      <div class="alerta-topline">
+        <div class="alerta-tipo">${escapeHtml(tipo)}</div>
+        <span class="nivel-pill ${nivel.clase}">${escapeHtml(nivel.texto)}</span>
+      </div>
+      <div class="alerta-ip">${escapeHtml(ipObjetivo)}</div>
+      <div class="alerta-traza">${motivosAlerta(a)}</div>
+      <div class="decision-tag">${escapeHtml(a.decision_sistema || a.recomendacion || '')}</div>
+      <div class="alerta-actions">
+        <button class="mini-btn benigna" onclick="enviarFeedbackAlerta('${alertaId}','benigna', event)">Ruido esperado</button>
+        <button class="mini-btn real" onclick="enviarFeedbackAlerta('${alertaId}','ataque_real', event)">Ataque real</button>
+      </div>
+    </div>
+    <div class="alerta-right">
+      <div class="alerta-score">${a.score ?? '—'}</div>
+      <div class="alerta-hora">${a.timestamp || ''}</div>
+      <span class="capa-badge capa-${capa}">${NOMBRES_CAPA[capa]||'C'+capa}</span>
+    </div>
+  `;
+
+  if (a.feedback_decision === 'benigna' || a.feedback_decision === 'ataque_real') {
+    aplicarFeedbackVisual(card, a.feedback_decision);
+  }
+
+  const lista = document.getElementById('alertas');
+  lista.insertBefore(card, lista.firstChild);
+  if (lista.children.length > 30) lista.removeChild(lista.lastChild);
+
+  log(`[Capa ${capa}] ${tipo} - ${ipObjetivo} - ${nivel.texto}`,
+      nivel.clase === 'confirmado' ? 'err' : 'warn');
+}
+
+// ─── KPIs ─────────────────────────────────────────────────
+function actualizarKPIs() {
+  document.getElementById('k-amenazas').textContent = state.amenazas;
+  document.getElementById('k-criticos').textContent = state.criticos;
+  document.getElementById('k-normales').textContent = state.normales;
+  const total = state.amenazas + state.normales;
+  document.getElementById('k-tasa').textContent =
+    total > 0 ? Math.round(state.amenazas / total * 100) + '%' : '0%';
+  document.getElementById('k-score').textContent =
+    state.scoreMax !== null ? state.scoreMax.toFixed(1) : '—';
+}
+
+// ─── Breakdown tipos ──────────────────────────────────────
+function actualizarTipos() {
+  const tipos = Object.entries(state.tipos).sort((a,b) => b[1]-a[1]);
+  const max = tipos[0]?.[1] || 1;
+  const contenedor = document.getElementById('tipo-bars');
+  contenedor.innerHTML = '';
+  tipos.forEach(([tipo, count], i) => {
+    const pct = Math.max(4, Math.round(count / max * 100));
+    const color = COLORES_TIPO[i % COLORES_TIPO.length];
+    const fila = document.createElement('div');
+    fila.className = 'tipo-row';
+    fila.innerHTML = `
+      <div class="tipo-label" title="${tipo}">${ICONOS[tipo] || '❓'} ${tipo}</div>
+      <div class="tipo-bar-wrap">
+        <div class="tipo-bar" style="width:${pct}%;background:${color}"></div>
+      </div>
+      <div class="tipo-count">${count}</div>
+    `;
+    contenedor.appendChild(fila);
+  });
+}
+
+// ─── Verificación de IP ───────────────────────────────────
+async function verificarIP(ip, tipo, nivel) {
+  document.getElementById('modal-bg').classList.add('open');
+  document.getElementById('modal-ip').textContent = ip;
+  document.getElementById('modal-result').className = 'modal-result loading';
+  document.getElementById('modal-result').innerHTML =
+    '<div class="spin"></div> Consultando reputación de IP...';
+  document.getElementById('modal-links').innerHTML = '';
+
+  log(`Verificando IP: ${ip}`, 'info');
+
+  try {
+    const res = await fetch(
+      `https://ip-api.com/json/${ip}?fields=status,country,regionName,city,org,isp,proxy,hosting,query`
+    );
+    const d = await res.json();
+    if (d.status !== 'success') throw new Error('No hay info');
+
+    const sospechosa = d.proxy || d.hosting || nivel === 'CRÍTICO';
+    const cls = sospechosa ? 'danger' : 'clean';
+    const badge = sospechosa ? '⚠️ IP Sospechosa' : '✅ Sin reportes conocidos';
+
+    document.getElementById('modal-result').className = `modal-result ${cls}`;
+    document.getElementById('modal-result').innerHTML = `
+      <div class="result-status">${badge}</div>
+      <div class="result-grid">
+        <div class="result-item">País: <span>${d.country || '—'}</span></div>
+        <div class="result-item">Ciudad: <span>${d.city || '—'}</span></div>
+        <div class="result-item">ISP: <span>${d.isp || '—'}</span></div>
+        <div class="result-item">Org: <span>${d.org || '—'}</span></div>
+        ${d.proxy ? '<div class="result-item" style="color:var(--red)">🔴 Proxy / VPN detectado</div>' : ''}
+        ${d.hosting ? '<div class="result-item" style="color:var(--orange)">🟠 IP de servidor/hosting</div>' : ''}
+        <div class="result-item">Tipo detectado: <span>${tipo}</span></div>
+      </div>
+    `;
+    log(`${ip} — ${d.country} — ${d.isp} — ${sospechosa?'SOSPECHOSA':'limpia'}`,
+        sospechosa ? 'err' : 'ok');
+
+  } catch(e) {
+    document.getElementById('modal-result').className = 'modal-result';
+    document.getElementById('modal-result').innerHTML = `
+      <div class="result-status" style="color:var(--muted)">No se pudo verificar automáticamente</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px;">Revisa manualmente en los enlaces externos.</div>
+    `;
+  }
+
+  document.getElementById('modal-links').innerHTML = `
+    <a class="ext-link" href="https://www.abuseipdb.com/check/${ip}" target="_blank">🔎 AbuseIPDB</a>
+    <a class="ext-link" href="https://www.virustotal.com/gui/ip-address/${ip}" target="_blank">🦠 VirusTotal</a>
+    <a class="ext-link" href="https://who.is/whois-ip/ip-address/${ip}" target="_blank">📋 WHOIS</a>
+  `;
+}
+
+function cerrarModal() {
+  document.getElementById('modal-bg').classList.remove('open');
+}
+function onModalBgClick(e) {
+  if (e.target === document.getElementById('modal-bg')) cerrarModal();
+}
+
+// ─── Log ──────────────────────────────────────────────────
+function log(msg, tipo = 'info') {
+  const plano = String(msg || '').toLowerCase();
+  if (
+    plano.includes('establecida con el motor') ||
+    (plano.includes('reintentando') && plano.includes('3s')) ||
+    plano.includes('ejecuta: python servidor.py')
+  ) {
+    return;
+  }
+  const c = document.getElementById('log');
+  const ts = new Date().toLocaleTimeString('es-CO', {hour12:false});
+  const row = document.createElement('div');
+  row.className = 'log-row';
+  row.innerHTML = `<span class="log-ts">${ts}</span><span class="log-${tipo}">${msg}</span>`;
+  c.insertBefore(row, c.firstChild);
+  while (c.children.length > 40) c.removeChild(c.lastChild);
+}
+
+// ─── Limpiar ──────────────────────────────────────────────
+function limpiar() {
+  document.getElementById('alertas').innerHTML =
+    `<div class="vacio-state" id="vacio">
+       <div class="icon">🔍</div>
+       <p>Sin incidentes relevantes por ahora<br/>8 capas de proteccion activas</p>
+     </div>`;
+  alertasMap.clear();
+  state.amenazas = 0;
+  state.criticos = 0;
+  state.scoreMax = null;
+  state.tipos = {};
+  state.totalAlertas = 0;
+  state.ocultas = 0;
+  [1,2,3,4,5,7,8].forEach(c => {
+    contadoresCapa[c] = 0;
+    const b = document.getElementById('badge-'+c);
+    if (b) b.textContent = '0';
+  });
+  document.getElementById('badge-all').textContent = '0';
+  actualizarTipos();
+  log('Dashboard limpiado', 'info');
+}
+
+// ─── IA y notificaciones ────────────────────────────────
+function mostrarAnalisisIA(r) {
+  document.getElementById('ia-estado').style.display = 'none';
+  const res = document.getElementById('ia-resultado');
+  res.style.display = 'block';
+  const sev = r.severidad || 'BAJA';
+  const lecturaEstable = !r.patron_detectado && sev === 'BAJA';
+  document.getElementById('ia-severidad').innerHTML =
+    `<span class="sev-${sev}">● ${sev}</span>` +
+    (r.patron_detectado
+      ? ` <span style="color:var(--muted);font-weight:400;font-size:11px">— ${r.tipo_ataque || ''} (${r.confianza}%)</span>`
+      : '');
+  document.getElementById('ia-titulo').textContent = lecturaEstable
+    ? 'Operacion estable sin evidencia de ataque confirmado'
+    : (r.titulo || '');
+  document.getElementById('ia-analisis').textContent = lecturaEstable
+    ? 'Sentinela detecta actividad operativa de bajo riesgo y la mantiene en observacion sin activar defensas.'
+    : (r.analisis || '');
+  if (lecturaEstable) {
+    document.getElementById('ia-severidad').innerHTML = '<span class="sev-BAJA">● ESTABLE</span>';
+  }
+  const acDiv = document.getElementById('ia-acciones');
+  acDiv.innerHTML = '';
+  (r.acciones || []).slice(0, 3).forEach(ac => {
+    const urg = (ac.urgencia || 'horas').replace('é', 'e');
+    acDiv.innerHTML += `<div class="ia-accion"><span class="urg-${urg}">[${urg.toUpperCase()}]</span> ${ac.accion}</div>`;
+  });
+  const iocDiv = document.getElementById('ia-iocs');
+  iocDiv.innerHTML = (r.iocs || []).slice(0, 6).map(i => `<span class="ia-ioc">${i}</span>`).join('');
+  document.getElementById('btn-analisis').textContent = 'Actualizar lectura';
+  log(`IA: ${sev} — ${r.titulo}`, (sev === 'CRÍTICA' || sev === 'CRITICA') ? 'err' : 'warn');
+}
+
+function solicitarAnalisis() {
+  const btn = document.getElementById('btn-analisis');
+  const est = document.getElementById('ia-estado');
+  btn.textContent = '...';
+  btn.disabled = true;
+  est.style.display = 'block';
+  est.className = 'ia-thinking';
+  est.textContent = 'Actualizando diagnostico...';
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({cmd:'analizar_ahora'}));
+  }
+  setTimeout(() => {
+    btn.textContent = 'Actualizar lectura';
+    btn.disabled = false;
+    est.className = '';
+  }, 10000);
+}
+
+function actualizarEstadoNotif(texto) {
+  const el = document.getElementById('notif-status');
+  if (el) el.textContent = texto;
+}
+
+function actualizarProveedorWA() {
+  if (configCache?.operador) {
+    mostrarEstadoOperador(configCache.operador);
+  }
+}
+
+function mostrarEstadoOperador(operador) {
+  if (!operador) return;
+  const el = document.getElementById('notif-operador');
+  if (!el) return;
+  const email = operador.email_configurado ? 'Email listo' : 'Email interno pendiente';
+  const wa = operador.whatsapp_configurado
+    ? `WhatsApp listo (${(operador.wa_provider || 'twilio').toUpperCase()})`
+    : 'WhatsApp interno pendiente';
+  el.textContent = `${email} · ${wa}`;
+}
+
+function aplicarConfigOperador(operador) {
+  if (!operador) return;
+  if (!configCache) configCache = {};
+  configCache.operador = operador;
+  document.getElementById('op-marca').value = operador.marca || 'Sentinela';
+  document.getElementById('op-email-remitente').value = operador.email_remitente_nombre || 'Sentinela';
+  document.getElementById('op-smtp-servidor').value = operador.smtp_servidor || 'smtp.gmail.com';
+  document.getElementById('op-smtp-puerto').value = operador.smtp_puerto ?? 587;
+  document.getElementById('op-smtp-usuario').value = operador.smtp_usuario || '';
+  document.getElementById('op-smtp-password').value = '';
+  document.getElementById('op-smtp-password').placeholder =
+    operador.smtp_password_configurado ? 'Guardada. Dejala vacia para conservarla' : 'Se conserva si la dejas vacia';
+  document.getElementById('op-wa-provider').value = operador.wa_provider || 'twilio';
+  document.getElementById('op-twilio-sid').value = operador.twilio_sid || '';
+  document.getElementById('op-twilio-from').value = operador.twilio_from || 'whatsapp:+14155238886';
+  document.getElementById('op-twilio-token').value = '';
+  document.getElementById('op-twilio-token').placeholder =
+    operador.twilio_token_configurado ? 'Guardado. Dejalo vacio para conservarlo' : 'Se conserva si lo dejas vacio';
+  mostrarEstadoOperador(operador);
+}
+
+function aplicarConfigNotificaciones(cfg, operador) {
+  if (!cfg) return;
+  configCache = { ...cfg, operador: operador || configCache?.operador || null };
+  document.getElementById('cfg-empresa').value = cfg.empresa || '';
+  document.getElementById('cfg-contacto').value = cfg.contacto || '';
+  document.getElementById('cfg-email-reportes').value = cfg.email_reportes || '';
+  document.getElementById('cfg-whatsapp').value = cfg.whatsapp || '';
+  document.getElementById('cfg-cooldown').value = cfg.cooldown_minutos ?? 30;
+  document.getElementById('cfg-notificar-alto').checked = !!cfg.notificar_alto;
+  document.getElementById('cfg-notificar-critico').checked = !!cfg.notificar_critico;
+  document.getElementById('cfg-notificar-resumen').checked = !!cfg.notificar_resumen;
+  aplicarConfigOperador(configCache.operador);
+  mostrarEstadoOperador(configCache.operador);
+
+  const gmailListo = !!(cfg.email_reportes && configCache.operador?.email_configurado);
+  const waListo = !!(cfg.whatsapp && configCache.operador?.whatsapp_configurado);
+  actualizarEstadoNotif(
+    `Estado actual: Gmail ${gmailListo ? 'configurado' : 'pendiente'} · WhatsApp ${waListo ? 'configurado' : 'pendiente'}`
+  );
+}
+
+function recogerConfigNotificaciones() {
+  return {
+    empresa: document.getElementById('cfg-empresa').value.trim(),
+    contacto: document.getElementById('cfg-contacto').value.trim(),
+    email_reportes: document.getElementById('cfg-email-reportes').value.trim(),
+    whatsapp: document.getElementById('cfg-whatsapp').value.trim(),
+    cooldown_minutos: Number(document.getElementById('cfg-cooldown').value || 30),
+    notificar_alto: document.getElementById('cfg-notificar-alto').checked,
+    notificar_critico: document.getElementById('cfg-notificar-critico').checked,
+    notificar_resumen: document.getElementById('cfg-notificar-resumen').checked,
+  };
+}
+
+function recogerConfigOperador() {
+  return {
+    marca: document.getElementById('op-marca').value.trim(),
+    email_remitente_nombre: document.getElementById('op-email-remitente').value.trim(),
+    smtp_servidor: document.getElementById('op-smtp-servidor').value.trim(),
+    smtp_puerto: Number(document.getElementById('op-smtp-puerto').value || 587),
+    smtp_usuario: document.getElementById('op-smtp-usuario').value.trim(),
+    smtp_password: document.getElementById('op-smtp-password').value,
+    wa_provider: document.getElementById('op-wa-provider').value,
+    twilio_sid: document.getElementById('op-twilio-sid').value.trim(),
+    twilio_from: document.getElementById('op-twilio-from').value.trim(),
+    twilio_token: document.getElementById('op-twilio-token').value,
+  };
+}
+
+function pedirConfigNotificaciones() {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({cmd: 'obtener_config'}));
+  }
+}
+
+function guardarConfigNotificaciones() {
+  if (!(ws && ws.readyState === 1)) {
+    actualizarEstadoNotif('No hay conexión con el servidor para guardar la configuración.');
+    return;
+  }
+  actualizarEstadoNotif('Guardando configuración...');
+  ws.send(JSON.stringify({
+    cmd: 'guardar_config',
+    config: recogerConfigNotificaciones(),
+  }));
+}
+
+function probarNotificacion(canal) {
+  if (!(ws && ws.readyState === 1)) {
+    actualizarEstadoNotif('No hay conexión con el servidor para enviar pruebas.');
+    return;
+  }
+  actualizarEstadoNotif(`Enviando prueba por ${canal}...`);
+  ws.send(JSON.stringify({cmd: 'probar_notificacion', canal}));
+}
+
+function guardarConfigOperador() {
+  if (!(ws && ws.readyState === 1)) {
+    actualizarEstadoNotif('No hay conexion con el servidor para guardar los canales internos.');
+    return;
+  }
+  actualizarEstadoNotif('Guardando canales internos de Sentinela...');
+  ws.send(JSON.stringify({
+    cmd: 'guardar_config_operador',
+    config: recogerConfigOperador(),
+  }));
+}
+
+function desbloquearTodo() {
+  if (!(ws && ws.readyState === 1)) {
+    actualizarEstadoNotif('No hay conexión con el servidor para desbloquear.');
+    return;
+  }
+  actualizarEstadoNotif('Desbloqueando IPs de la sesion...');
+  ws.send(JSON.stringify({cmd: 'desbloquear_todo'}));
+}
+
+function manejarResultadoPrueba(resultado, timestamp) {
+  if (!resultado) return;
+  const detalle = (resultado.detalle || []).join(' ');
+  const tipoLog = resultado.ok ? 'ok' : 'warn';
+  actualizarEstadoNotif(`Prueba ${resultado.canal || 'notificaciones'} @ ${timestamp || '--:--:--'}: ${detalle}`);
+  log(`Prueba de notificaciones: ${detalle}`, tipoLog);
+}
+
+const timers = {};
+
+function mostrarPropuesta(r) {
+  const c = document.getElementById('respuesta-container');
+  if (!c) return;
+
+  // Limpiar propuesta anterior si existe
+  const viejo = document.getElementById('prop-' + r.accion_id);
+  if (viejo) viejo.remove();
+
+  const accList = (r.acciones || []).map(a =>
+    `<div class="resp-accion-item">${a.descripcion || a.tipo} — ${a.ip || a.nombre || ''}</div>`
+  ).join('');
+
+  const div = document.createElement('div');
+  div.id = 'prop-' + r.accion_id;
+  div.className = 'resp-panel modo2';
+  div.innerHTML = `
+    <div class="resp-titulo">⚠️ MODO 2 — Acción propuesta (${r.confianza}% confianza)</div>
+    <div class="timer-bar" id="timer-${r.accion_id}" style="width:100%"></div>
+    <div class="resp-detalle">${r.analisis || r.tipo_ataque || ''}</div>
+    <div class="resp-acciones-list">${accList}</div>
+    <div class="resp-btns">
+      <button class="resp-btn confirmar" onclick="confirmarAccion('${r.accion_id}')">
+        ✅ Ejecutar ahora
+      </button>
+      <button class="resp-btn rechazar" onclick="rechazarAccion('${r.accion_id}')">
+        ✕ Rechazar
+      </button>
+    </div>
+  `;
+  c.insertBefore(div, c.firstChild);
+
+  // Barra de countdown
+  const bar = document.getElementById('timer-' + r.accion_id);
+  const total = r.timeout || 60;
+  let elapsed = 0;
+  timers[r.accion_id] = setInterval(() => {
+    elapsed++;
+    const pct = Math.max(0, (1 - elapsed / total) * 100);
+    if (bar) bar.style.width = pct + '%';
+    if (elapsed >= total) {
+      clearInterval(timers[r.accion_id]);
+      const panel = document.getElementById('prop-' + r.accion_id);
+      if (panel) panel.remove();
+    }
+  }, 1000);
+
+  log(`MODO 2: ${r.tipo_ataque} — esperando confirmación (${total}s)`, 'warn');
+}
+
+function mostrarRespuestaEjecutada(r) {
+  const c = document.getElementById('respuesta-container');
+  if (!c) return;
+
+  const modo = r.modo === 3 ? 'MODO 3 — Automático' : 'MODO 2 — Confirmado';
+  const accList = (r.acciones || []).map(a =>
+    `<div class="resp-accion-item ${a.exito ? 'ok' : 'err'}">
+      ${a.exito ? '✅' : '❌'} ${a.accion || a.tipo} — ${a.objetivo || ''}: ${a.detalle || ''}
+    </div>`
+  ).join('');
+
+  const div = document.createElement('div');
+  div.className = 'resp-panel exito';
+  div.innerHTML = `
+    <div class="resp-titulo">🛡️ ${modo} ejecutado — ${r.exitos}/${r.total} acciones exitosas</div>
+    <div class="resp-detalle">Tipo: ${r.tipo_ataque} · ${r.timestamp}</div>
+    <div class="resp-acciones-list">${accList}</div>
+    ${r.acciones && r.acciones.some(a => a.ip) ? `
+    <div class="resp-btns">
+      ${r.acciones.filter(a => a.ip).map(a =>
+        `<button class="resp-btn desbloquear" onclick="desbloquearIP('${a.objetivo || a.ip}')">
+          🔓 Desbloquear ${a.objetivo || a.ip}
+        </button>`
+      ).join('')}
+    </div>` : ''}
+  `;
+  c.insertBefore(div, c.firstChild);
+  // Auto-limpiar después de 2 min
+  setTimeout(() => div.remove(), 120000);
+
+  log(`${modo}: ${r.tipo_ataque} — ${r.exitos} acciones ejecutadas`, 'ok');
+}
+
+function limpiarPropuesta(accionId) {
+  clearInterval(timers[accionId]);
+  const el = document.getElementById('prop-' + accionId);
+  if (el) el.remove();
+}
+
+function confirmarAccion(accionId) {
+  limpiarPropuesta(accionId);
+  if (ws && ws.readyState === 1)
+    ws.send(JSON.stringify({cmd: 'confirmar_accion', accion_id: accionId}));
+  log('Acción confirmada: ' + accionId, 'ok');
+}
+
+function rechazarAccion(accionId) {
+  limpiarPropuesta(accionId);
+  if (ws && ws.readyState === 1)
+    ws.send(JSON.stringify({cmd: 'rechazar_accion', accion_id: accionId}));
+  log('Acción rechazada: ' + accionId, 'info');
+}
+
+function desbloquearIP(ip) {
+  if (ws && ws.readyState === 1)
+    ws.send(JSON.stringify({cmd: 'desbloquear_ip', ip: ip}));
+  log('Desbloqueo solicitado: ' + ip, 'info');
+}
+
+function aplicarModoComercial() {
+  const setText = (selector, text) => {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = text;
+  };
+
+  setText('.logo-sub', 'Proteccion continua para empresas');
+  setText('.hero-kicker', 'Sentinela Executive View');
+  setText('.hero-title', 'Proteccion visible, diagnostico claro y alertas que priorizan lo importante antes de interrumpir la operacion.');
+  setText('.hero-copy', 'Sentinela combina monitoreo continuo, correlacion asistida y decisiones defensivas guiadas para que cada empresa vea control, criterio y continuidad operativa en un solo panel.');
+
+  setText('.kpis .kpi:nth-child(1) .kpi-label', 'Eventos de riesgo');
+  setText('.kpis .kpi:nth-child(2) .kpi-label', 'Confirmados');
+  setText('.kpis .kpi:nth-child(3) .kpi-label', 'Actividad estable');
+  setText('.kpis .kpi:nth-child(4) .kpi-label', 'Cobertura activa');
+  setText('.kpis .kpi:nth-child(5) .kpi-label', 'Riesgo mas alto');
+
+  setText('.hero-metrics .hero-metric:nth-child(1) span', 'Experiencia lista para clientes');
+  setText('.hero-metrics .hero-metric:nth-child(2) span', 'Controles sincronizados');
+  setText('.hero-metrics .hero-metric:nth-child(3) span', 'Proteccion continua');
+
+  setText('.panel-alertas .panel-title', 'Centro de alertas');
+  setText('.panel-alertas .btn-sm', 'Limpiar vista');
+
+  const tabBadges = ['badge-all', 'badge-1', 'badge-2', 'badge-3', 'badge-4', 'badge-5', 'badge-7', 'badge-8'];
+  const tabTexts = ['Vista total', 'Red externa', 'Equipos', 'Cambios', 'Identidad', 'Exposicion', 'Intel global', 'Web y bots'];
+  document.querySelectorAll('.tabs .tab').forEach((tab, index) => {
+    const badgeId = tabBadges[index];
+    const badgeValue = document.getElementById(badgeId)?.textContent || '0';
+    tab.innerHTML = `${tabTexts[index]}<span class="tab-badge" id="${badgeId}">${badgeValue}</span>`;
+  });
+
+  const vacio = document.querySelector('#vacio p');
+  if (vacio) vacio.innerHTML = 'Sin incidentes relevantes por ahora<br/>8 capas de proteccion activas';
+
+  setText('#panel-ia .panel-title', 'Diagnostico asistido');
+  setText('#btn-analisis', 'Actualizar lectura');
+  setText('#ia-estado', 'Esperando senales suficientes para generar una lectura util...');
+  setText('#estado', 'Panel listo');
+
+  const sidebarTitles = document.querySelectorAll('.sidebar .chart-panel .panel-title');
+  if (sidebarTitles[1]) sidebarTitles[1].textContent = 'Empresa y notificaciones';
+  if (sidebarTitles[2]) sidebarTitles[2].textContent = 'Panorama de riesgo';
+  setText('.log-panel .panel-title', 'Actividad reciente');
+
+  setText('#notif-status', 'Sentinela envia los avisos desde sus propios canales. Aqui defines la empresa protegida y los destinos que deben recibir novedades importantes.');
+
+  const grids = document.querySelectorAll('.notif-grid');
+  const clienteLabels = grids[0] ? grids[0].querySelectorAll('.notif-label') : [];
+  const textosCliente = [
+    'Empresa protegida',
+    'Responsable',
+    'Correo de avisos',
+    'WhatsApp de avisos',
+    'Frecuencia minima (min)',
+    'Canales activos de Sentinela',
+  ];
+  clienteLabels.forEach((el, i) => {
+    if (textosCliente[i]) el.textContent = textosCliente[i];
+  });
+
+  const checks = document.querySelectorAll('.notif-check');
+  if (checks[0]) checks[0].innerHTML = '<input id="cfg-notificar-alto" type="checkbox"/> Avisar cuando haya riesgo alto';
+  if (checks[1]) checks[1].innerHTML = '<input id="cfg-notificar-critico" type="checkbox"/> Avisar cuando haya ataque confirmado';
+  if (checks[2]) checks[2].innerHTML = '<input id="cfg-notificar-resumen" type="checkbox"/> Enviar resumen ejecutivo por WhatsApp';
+
+  const notifButtons = document.querySelectorAll('.notif-actions .btn-sm');
+  if (notifButtons[0]) notifButtons[0].textContent = 'Guardar configuracion';
+  if (notifButtons[4]) notifButtons[4].textContent = 'Liberar bloqueos de esta sesion';
+
+  const notifHelp = document.querySelectorAll('.notif-help');
+  if (notifHelp[1]) notifHelp[1].textContent = 'Credenciales internas: tambien puedes guardarlas desde este panel privado. Si dejas las claves sensibles vacias, Sentinela conserva las que ya tenia.';
+
+  const adminSummary = document.querySelector('.admin-summary span');
+  if (adminSummary) adminSummary.textContent = 'Configuracion interna de Sentinela';
+  setText('.admin-title', 'Canales de salida de Sentinela');
+}
+
+// ─── Arrancar ─────────────────────────────────────────────
+aplicarModoComercial();
+actualizarProveedorWA();
+conectar();
+</script>
+</body>
+</html>

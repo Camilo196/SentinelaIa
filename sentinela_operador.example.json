@@ -1,0 +1,14 @@
+{
+  "marca": "Sentinela",
+  "email_remitente_nombre": "Sentinela",
+  "smtp_servidor": "smtp.gmail.com",
+  "smtp_puerto": 587,
+  "smtp_usuario": "",
+  "smtp_password": "",
+  "wa_provider": "twilio",
+  "twilio_sid": "",
+  "twilio_token": "",
+  "twilio_from": "whatsapp:+14155238886",
+  "_version": "1.0",
+  "_creado": "2026-04-17T00:00:00"
+}
